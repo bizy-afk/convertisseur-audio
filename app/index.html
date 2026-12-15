@@ -106,6 +106,7 @@
   .sites b { color: var(--text); font-weight: 500; }
   .toast { margin: 0 0 20px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
     background: color-mix(in srgb, var(--ok) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent); }
+  .toast.test { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
   .foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
   .foot a { color: var(--muted); }
   .note { margin-top: 28px; font-size: 12px; color: var(--muted); }
@@ -278,6 +279,12 @@ function start(status) {
     $('foot').innerHTML = `Convertisseur Audio v${esc(status.version)}` +
       (status.repo ? ` · <a href="https://github.com/${esc(status.repo)}" target="_blank" rel="noopener">GitHub</a>` : '');
   }
+  if (status.version === 'dev') {
+    $('updated').textContent = 'Version de test : modifications pas encore publiées.';
+    $('updated').classList.add('test');
+    $('updated').hidden = false;
+    document.title += ' (test)';
+  }
   if (status.updated) {
     $('updated').textContent = `✓ Nouvelle version ${status.updated} installée.`;
     $('updated').hidden = false;
@@ -406,7 +413,7 @@ $('url').addEventListener('keydown', e => {
 });
 $('paste').addEventListener('click', async () => {
   try {
-    const text = await navigator.clipboard.readText();
+    const text = (await api('/api/clipboard', {})).text || '';
     if (!addLinks(text)) setMsg('Le presse-papiers ne contient pas de lien. Copie d\'abord l\'adresse de la page.', true);
     else setLinksOpen(true);
   } catch {

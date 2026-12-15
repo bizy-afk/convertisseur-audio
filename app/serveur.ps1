@@ -1,10 +1,10 @@
 # Convertisseur Audio - serveur local (http://localhost:8765/, accessible uniquement depuis ce PC)
 # Demarre sans fenetre par "Convertisseur Audio.exe" (qui gere aussi installation, mises a jour et raccourcis).
 # S'arrete tout seul quand la fenetre de l'application est fermee.
-param([string]$Updated = '')
+# -Port : un autre port permet de lancer une version de test en meme temps que l'application installee.
+param([string]$Updated = '', [int]$Port = 8765)
 
 $ErrorActionPreference = 'Stop'
-$Port = 8765
 $Url = "http://localhost:$Port/"
 $Root = $PSScriptRoot
 $AppName = 'Convertisseur Audio'
@@ -174,6 +174,15 @@ function Invoke-Exe([string]$Exe, [string[]]$ArgList, [int]$TimeoutSec = 600) {
 }
 
 # Requetes recues pendant qu'un outil travaille
+# Bouton "Coller" : le presse-papiers est lu ici (serveur en mode STA) plutot que par Edge,
+# qui demanderait une autorisation. Le serveur n'ecoute que localhost et n'envoie pas d'en-tete CORS :
+# aucun site web ne peut lire la reponse.
+function Get-ClipboardText($ctx) {
+    $text = ''
+    try { $text = [Windows.Forms.Clipboard]::GetText() } catch { }
+    Send-Json $ctx @{ text = $text }
+}
+
 function Invoke-SideRequests {
     while ($script:Pending -and $script:Pending.IsCompleted) {
         try { $ctx = $script:Pending.GetAwaiter().GetResult() } catch { $script:Pending = $null; return }
@@ -190,7 +199,8 @@ function Invoke-SideRequests {
                 }
                 '/api/bye'    { $script:ByeAt = [DateTime]::Now; Send-Json $ctx @{ ok = $true } }
                 '/api/status' { Get-Status $ctx }
-                '/'           { Send-Bytes $ctx ([IO.File]::ReadAllBytes((Join-Path $Root 'index.html'))) 'text/html; charset=utf-8' }
+                '/api/clipboard' { Get-ClipboardText $ctx }
+                '/'         { Send-Bytes $ctx ([IO.File]::ReadAllBytes((Join-Path $Root 'index.html'))) 'text/html; charset=utf-8' }
                 '/favicon.ico' { Send-Bytes $ctx ([IO.File]::ReadAllBytes((Join-Path $Root 'icone.ico'))) 'image/x-icon' }
                 default       { Send-Json $ctx @{ error = 'Un telechargement est en cours, reessaie dans un instant.' } 409 }
             }
@@ -541,6 +551,8 @@ try {
                 Get-Track $ctx
             } elseif ($method -eq 'POST' -and $path -eq '/api/open') {
                 Open-Folder $ctx
+            } elseif ($method -eq 'POST' -and $path -eq '/api/clipboard') {
+                Get-ClipboardText $ctx
             } else {
                 Send-Json $ctx @{ error = 'Introuvable' } 404
             }
