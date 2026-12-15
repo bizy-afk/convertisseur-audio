@@ -29,8 +29,27 @@ function Open-AppWindow {
         "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
         "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe"
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($edge) { Start-Process $edge @("--app=$Url", '--window-size=900,920') }
-    else { Start-Process $Url }
+    if (-not $edge) { Start-Process $Url; return }
+
+    # Profil Edge propre a l'application : Edge y memorise la taille de la fenetre (plein ecran compris).
+    # On efface cette memoire a chaque ouverture pour toujours repartir sur une petite fenetre centree.
+    $profileDir = Join-Path $DataDir 'fenetre'
+    $prefs = Join-Path $profileDir 'Default\Preferences'
+    if (Test-Path $prefs) {
+        try {
+            $j = [IO.File]::ReadAllText($prefs) | ConvertFrom-Json
+            if ($j.browser) {
+                foreach ($k in 'app_window_placement', 'window_placement') { $j.browser.PSObject.Properties.Remove($k) }
+                [IO.File]::WriteAllText($prefs, ($j | ConvertTo-Json -Depth 100 -Compress))
+            }
+        } catch { Write-Host "Taille de fenetre : $_" }
+    }
+
+    $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $w = [math]::Min(900, $wa.Width - 40); $h = [math]::Min(920, $wa.Height - 40)
+    $x = $wa.X + [int](($wa.Width - $w) / 2); $y = $wa.Y + [int](($wa.Height - $h) / 2)
+    Start-Process $edge @("--app=$Url", "--user-data-dir=`"$profileDir`"", '--no-first-run', '--no-default-browser-check',
+        "--window-size=$w,$h", "--window-position=$x,$y")
 }
 
 # --- Outils (yt-dlp + ffmpeg) : telecharges une seule fois par PC dans %LOCALAPPDATA% ---
