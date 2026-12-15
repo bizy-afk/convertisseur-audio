@@ -76,6 +76,32 @@
   .setup p { margin: 0 0 12px; color: var(--muted); }
   .setup ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .setup li { display: block; padding: 0; border: 0; }
+  .linkbar { align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 5px 5px 16px; }
+  .linkbar:focus-within { border-color: var(--accent); }
+  .linkbar input[type=text] { border: 0; background: transparent; padding: 8px 4px; font-size: 14px; }
+  .linkbar button { border-radius: 999px; padding: 10px 18px; }
+  .linkbar button.ghost { padding: 9px 14px; }
+  .lk { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+  .links { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .lhead { width: 100%; display: flex; align-items: center; gap: 10px; background: transparent; color: var(--text); font-weight: 500;
+    font-size: 13px; padding: 9px 14px; border-radius: 0; text-align: left; }
+  .lhead:hover:not(:disabled) { background: var(--panel); }
+  .chev { display: inline-block; color: var(--muted); transition: transform .15s; }
+  .links.closed .chev { transform: rotate(-90deg); }
+  .links.closed .lrows { display: none; }
+  .lcount { flex: 1; }
+  .lclear { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .lclear:hover { color: var(--text); text-decoration: underline; }
+  .lrows { list-style: none; margin: 0; padding: 0; }
+  .lrows li { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 0; border-top: 1px solid var(--line); font-size: 13px; grid-template-columns: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+  .lsite { color: var(--muted); font-size: 12px; margin-left: 8px; }
+  .lrows li.bad .lsite { color: var(--muted); }
+  .lurl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrows li.bad .lurl { color: var(--err); }
+  .lwait { color: var(--muted); }
+  .lx { background: transparent; color: var(--muted); padding: 2px 6px; font-size: 16px; line-height: 1; font-weight: 400; }
+  .lx:hover:not(:disabled) { background: transparent; color: var(--text); }
   .sites { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
   .sites b { color: var(--text); font-weight: 500; }
   .toast { margin: 0 0 20px; padding: 10px 14px; border-radius: 10px; font-size: 13px;
@@ -84,7 +110,6 @@
   .foot a { color: var(--muted); }
   .note { margin-top: 28px; font-size: 12px; color: var(--muted); }
   @media (max-width: 560px) {
-    form { flex-direction: column; }
     .label { width: auto; }
     li { grid-template-columns: 24px 1fr; }
     .status { grid-column: 2; text-align: left; }
@@ -124,10 +149,20 @@
     </div>
   </section>
 
-  <form id="f">
-    <textarea id="url" spellcheck="false" placeholder="Colle tes liens ici, un par ligne :&#10;https://soundcloud.com/artiste/sets/une-playlist&#10;https://www.youtube.com/watch?v=…"></textarea>
+  <form id="f" class="linkbar">
+    <svg class="lk" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M11 6l.5-.5a4.2 4.2 0 0 1 6 6l-.5.5M13 18l-.5.5a4.2 4.2 0 0 1-6-6l.5-.5"/></svg>
+    <input id="url" type="text" spellcheck="false" autocomplete="off" aria-label="Lien à ajouter"
+      placeholder="Colle un lien SoundCloud, YouTube, Bandcamp…">
+    <button type="button" id="paste" class="ghost">Coller</button>
     <button id="go">Analyser</button>
   </form>
+  <div id="links" class="links" hidden>
+    <button type="button" id="lhead" class="lhead" aria-expanded="true">
+      <span class="chev">▾</span><span id="lcount" class="lcount"></span>
+      <span id="lclear" class="lclear" role="button" tabindex="0">Tout retirer</span>
+    </button>
+    <ul id="lrows" class="lrows"></ul>
+  </div>
   <p class="sites">Compatible : <b>SoundCloud</b> · <b>YouTube</b> · <b>YouTube Music</b> · <b>Bandcamp</b> · <b>Mixcloud</b> · Audiomack · Hearthis · Vimeo · Dailymotion · TikTok · Instagram · X/Twitter · Facebook · Twitch · Reddit · Bilibili · Archive.org<br>
   Spotify, Deezer, Apple Music, Tidal et Amazon Music sont protégés (DRM) : impossible. Instagram, Facebook et X demandent souvent une connexion : ça peut ne pas marcher.</p>
   <div id="msg" class="msg"></div>
@@ -280,25 +315,114 @@ function extractLinks(text) {
 
 const today = () => new Date().toLocaleDateString('fr-FR').replace(/\//g, '-');
 
+// --- Liens collés : une seule ligne de saisie + liste repliable en dessous ---
+let pasted = [];   // { url, site, why } ; why = raison du refus (DRM, site inconnu) sinon ''
+const SITE_COLORS = { SoundCloud: '#ff7a33', YouTube: '#ff4d4d', Bandcamp: '#4fb3d9', Mixcloud: '#7b7bff' };
+const shortUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\.|^m\./, '') + x.pathname + x.search).replace(/\/$/, ''); } catch { return u; } };
+
+function addLinks(text) {
+  const found = extractLinks(text);
+  const all = [
+    ...found.ok.map(u => ({ url: u, site: siteOf(u), why: '' })),
+    ...found.drm.map(u => ({ url: u, site: siteOf(u, DRM_SITES), why: 'Protégé (DRM) : impossible à télécharger' })),
+    ...found.other.map(u => ({ url: u, site: 'Autre site', why: 'Site non pris en charge' })),
+  ];
+  const known = new Set(pasted.map(l => l.url.split('?')[0]));
+  const fresh = all.filter(l => !known.has(l.url.split('?')[0]) && known.add(l.url.split('?')[0]));
+  pasted.push(...fresh);
+  drawLinks();
+  resolveNames();
+  if (all.length && !fresh.length) setMsg('Ce lien est déjà dans la liste.');
+  else setMsg('');
+  return all.length > 0;
+}
+
+function drawLinks() {
+  const ok = pasted.filter(l => !l.why && !l.err);
+  $('links').hidden = !pasted.length;
+  $('go').textContent = ok.length > 1 ? `Analyser (${ok.length})` : 'Analyser';
+  $('lcount').textContent = `${pasted.length} lien${pasted.length > 1 ? 's' : ''} ajouté${pasted.length > 1 ? 's' : ''}`;
+  $('lrows').innerHTML = pasted.map((l, i) => {
+    const bad = l.why || l.err;
+    const name = l.why || l.err || (l.info ? l.info.title || shortUrl(l.url) : '');
+    return `
+    <li class="${bad ? 'bad' : ''}">
+      <span class="dot" style="${!bad && SITE_COLORS[l.site] ? 'background:' + SITE_COLORS[l.site] : ''}"></span>
+      <span class="lurl" title="${esc(l.url)}">${name ? esc(name) : '<span class="spin"></span><span class="lwait">Recherche du nom…</span>'}<span class="lsite">${esc(l.site)}</span></span>
+      <button type="button" class="lx" data-i="${i}" aria-label="Retirer ce lien">×</button>
+    </li>`;
+  }).join('');
+}
+
+// Récupère le nom de chaque lien dès qu'il est collé (un à la fois, en arrière-plan)
+let resolving = null;
+function resolveNames() {
+  if (resolving) return resolving;
+  resolving = (async () => {
+    let l;
+    while (!running && (l = pasted.find(x => !x.why && !x.info && !x.err))) {
+      try { l.info = await api('/api/info', { url: l.url }); }
+      catch (err) { l.err = frError(err.message); }
+      drawLinks();
+    }
+  })().finally(() => { resolving = null; });
+  return resolving;
+}
+
+function setLinksOpen(open) {
+  $('links').classList.toggle('closed', !open);
+  $('lhead').setAttribute('aria-expanded', open);
+}
+
+// Coller (Ctrl+V) : chaque lien du presse-papiers devient une ligne, la barre reste vide pour le suivant
+$('url').addEventListener('paste', e => {
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (addLinks(text)) { e.preventDefault(); setLinksOpen(true); }
+});
+// Entrée : ajoute ce qui est tapé ; barre vide = lance l'analyse
+$('url').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const v = $('url').value.trim();
+  if (!v) return $('f').requestSubmit();
+  if (addLinks(v)) $('url').value = '';
+  else setMsg('Ce n\'est pas un lien. Copie l\'adresse de la page (elle commence par https://).', true);
+});
+$('paste').addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!addLinks(text)) setMsg('Le presse-papiers ne contient pas de lien. Copie d\'abord l\'adresse de la page.', true);
+    else setLinksOpen(true);
+  } catch {
+    $('url').focus();
+    setMsg('Fais Ctrl + V dans la barre pour coller ton lien.');
+  }
+});
+$('lrows').addEventListener('click', e => {
+  const b = e.target.closest('.lx');
+  if (!b) return;
+  pasted.splice(+b.dataset.i, 1);
+  drawLinks();
+});
+$('lhead').addEventListener('click', e => {
+  if (e.target.closest('#lclear')) { pasted = []; drawLinks(); $('url').focus(); return; }
+  setLinksOpen($('links').classList.contains('closed'));
+});
+$('lclear').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pasted = []; drawLinks(); } });
+
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
   if (running) return;
-  const found = extractLinks($('url').value);
-  const links = found.ok;
-  const failed = [
-    ...found.drm.map(u => `${siteOf(u, DRM_SITES)} : protégé (DRM), impossible à télécharger`),
-    ...found.other.map(u => `${u} : site non pris en charge`),
-  ];
-  if (!links.length) return setMsg(failed.length ? failed.join(' — ') : 'Aucun lien trouvé. Colle un ou plusieurs liens (un par ligne).', true);
+  if ($('url').value.trim()) { addLinks($('url').value); $('url').value = ''; }
+  if (!pasted.some(l => !l.why)) return setMsg(pasted.length ? 'Aucun des liens ajoutés ne peut être téléchargé.' : 'Colle d\'abord un lien dans la barre.', true);
 
+  // Les noms sont normalement déjà récupérés ; sinon on attend la fin
   $('go').disabled = true; $('result').hidden = true;
-  const sources = [];
-  for (let k = 0; k < links.length; k++) {
-    setMsg(links.length > 1 ? `Analyse des liens… ${k + 1}/${links.length}` : 'Analyse du lien…');
-    try { sources.push({ ...(await api('/api/info', { url: links[k] })), siteName: siteOf(links[k]) }); }
-    catch (err) { failed.push(`${links[k]} : ${frError(err.message)}`); }
-  }
+  if (pasted.some(l => !l.why && !l.info && !l.err)) setMsg('Récupération des sons…');
+  while (pasted.some(l => !l.why && !l.info && !l.err)) await resolveNames();
   $('go').disabled = false;
+  const sources = pasted.filter(l => l.info).map(l => ({ ...l.info, siteName: l.site }));
+  const failed = pasted.filter(l => l.why || l.err).map(l => `${l.site} : ${l.why || l.err}`);
 
   // Une seule liste, sans doublons ; chaque son garde le nom de sa playlist d'origine (album)
   const seen = new Set(), tracks = [];
@@ -322,11 +446,9 @@ $('f').addEventListener('submit', async e => {
   state = { title, uploader: sources.length === 1 ? sources[0].uploader : '', folder, tracks };
   $('folder').value = folder;
   render();
-  setMsg(failed.length ? `${failed.length} lien${failed.length > 1 ? 's' : ''} ignoré${failed.length > 1 ? 's' : ''} : ${failed.join(' — ')}` : '', failed.length > 0);
+  setLinksOpen(false);  // la liste des liens se replie pour laisser la place aux sons
+  setMsg(failed.length ? `${failed.length} lien${failed.length > 1 ? 's' : ''} ignoré${failed.length > 1 ? 's' : ''} (en rouge dans la liste des liens).` : '', failed.length > 0);
 });
-
-// Ctrl+Entrée dans la zone de liens = Analyser
-$('url').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('f').requestSubmit(); });
 
 $('folder').addEventListener('input', () => { if (state) state.folder = $('folder').value.trim(); });
 
@@ -417,6 +539,7 @@ async function worker() {
     drawStatus(i); refresh();
   }
   running = false; refresh();
+  resolveNames();  // liens collés pendant les téléchargements
   const tr = state.tracks, ok = tr.filter(t => t.st === 'done').length, ko = tr.filter(t => t.st === 'error').length;
   setMsg(`Terminé : ${ok} son${ok > 1 ? 's' : ''} enregistré${ok > 1 ? 's' : ''}` + (ko ? `, ${ko} impossible${ko > 1 ? 's' : ''} (en rouge, tu peux réessayer).` : '.'), false);
 }
