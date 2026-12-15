@@ -109,6 +109,17 @@
   .foot { margin-top: 10px; font-size: 12px; color: var(--muted); }
   .foot a { color: var(--muted); }
   .note { margin-top: 28px; font-size: 12px; color: var(--muted); }
+  .empty { display: none; }
+  /* Grande fenêtre / plein écran : réglages et liens à gauche, sons à droite */
+  @media (min-width: 1100px) {
+    main { max-width: 1500px; padding: 32px 40px 40px; }
+    #app:not([hidden]) { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 28px; align-items: start; }
+    .mainc { position: sticky; top: 24px; }
+    #result:not([hidden]) { margin-top: 0; display: flex; flex-direction: column; height: calc(100vh - 140px); min-height: 320px; }
+    #result ol { overflow-y: auto; flex: 1; min-height: 0; }
+    #result[hidden] ~ .empty { display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px;
+      height: calc(100vh - 140px); min-height: 320px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); font-size: 14px; }
+  }
   @media (max-width: 560px) {
     .label { width: auto; }
     li { grid-template-columns: 24px 1fr; }
@@ -131,6 +142,7 @@
   </section>
 
   <div id="app" hidden>
+  <div class="side">
   <section class="settings">
     <div class="row">
       <span class="label">Enregistrer dans</span>
@@ -166,7 +178,9 @@
   <p class="sites">Acceptés : <b>SoundCloud</b> · <b>YouTube</b> · <b>YouTube Music</b> · <b>Bandcamp</b> · <b>Mixcloud</b> · Audiomack · Hearthis · Vimeo · Dailymotion · TikTok · Instagram · X/Twitter · Facebook · Twitch · Reddit · Bilibili · Archive.org<br>
   Non acceptés : Spotify · Deezer · Apple Music · Tidal · Amazon Music · Qobuz</p>
   <div id="msg" class="msg"></div>
+  </div>
 
+  <div class="mainc">
   <section id="result" class="card" hidden>
     <div class="head">
       <div><h2 id="pl-title"></h2><p id="pl-meta"></p></div>
@@ -183,6 +197,8 @@
     <div class="bar"><div id="bar"></div></div>
     <ol id="list"></ol>
   </section>
+  <div class="empty">Les sons apparaîtront ici dès que tu auras analysé des liens.</div>
+  </div>
   </div>
 
   <p class="note">Tous les sons de la liste vont dans le même dossier (modifiable au-dessus de la liste). Les sons protégés par DRM (réservés aux abonnés SoundCloud Go+) ne peuvent pas être convertis. À utiliser pour tes propres sons ou ceux dont tu as les droits.</p>
